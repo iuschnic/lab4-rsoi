@@ -80,6 +80,16 @@ jobs:
       - name: Wait before services are ready
         run: kubectl wait -n default -l app=gateway pod --for=condition=Ready --timeout=3m
       
+      # Автоматически подставляем IP Ingress в конфиг Postman
+      - name: Update Postman Environment with Ingress IP
+        run: |
+          INGRESS_IP=$(kubectl get ingress app-ingress -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          echo "Ingress IP: $INGRESS_IP"
+          
+          sed -i "s|http://localhost:8080|http://$INGRESS_IP|g" v3/postman/environment.json
+          
+          cat v3/postman/environment.json
+      
       # Autograding
       - name: Autograding
         uses: education/autograding@v1
