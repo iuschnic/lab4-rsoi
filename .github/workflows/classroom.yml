@@ -87,6 +87,13 @@ jobs:
           helm upgrade --install cars $CHART_PATH -f $CHART_PATH/values-cars.yaml
           helm upgrade --install rentals $CHART_PATH -f $CHART_PATH/values-rentals.yaml
           helm upgrade --install payments $CHART_PATH -f $CHART_PATH/values-payments.yaml
+      
+      - name: Force restart deployments
+        run: |
+          kubectl rollout restart deployment gateway
+          kubectl rollout restart deployment cars
+          kubectl rollout restart deployment rentals
+          kubectl rollout restart deployment payments
 
       # Деплой Ingress
       - name: Deploy Ingress
