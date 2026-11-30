@@ -53,4 +53,9 @@ app.UseSwaggerUI(options =>
 });
 app.MapControllers();
 app.MapGet("manage/health", () => Results.Ok("Healthy"));
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await dbContext.Database.MigrateAsync();
+}
 app.Run();
