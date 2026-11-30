@@ -6,6 +6,7 @@ on:
   pull_request:
     branches:
       - master
+
 jobs:
   build:
     name: Autograding
@@ -17,19 +18,53 @@ jobs:
 
       - uses: docker/setup-buildx-action@v2
 
-      # TODO build and run unit tests
+      # 1. Аутентификация в Yandex Container Registry
+      - name: Login to Yandex Container Registry
+        uses: yc-actions/yc-cr-login@v1
+        with:
+          yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
 
-      - name: Build images
+      # 2. Сборка и публикация образов
+      - name: Build and Push Images
         timeout-minutes: 10
-        run: docker compose build --push
+        run: |
+          docker compose build
+          docker compose push
 
-      # TODO deploy to k8s with liveness and readyness probes
+      # 3. Настройка kubeconfig для доступа к кластеру
+      - name: Set up Kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
 
+      # 4. Установка Helm
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      # 5. Деплой PostgreSQL
+      - name: Deploy PostgreSQL
+        run: kubectl apply -f k8s/postgres-deployment.yaml
+
+      # 6. Деплой сервисов через Helm
+      - name: Deploy with Helm
+        run: |
+          CHART_PATH=./helm-charts/my-universal-chart
+          
+          helm upgrade --install gateway $CHART_PATH -f $CHART_PATH/values-gateway.yaml
+          helm upgrade --install cars $CHART_PATH -f $CHART_PATH/values-cars.yaml
+          helm upgrade --install rentals $CHART_PATH -f $CHART_PATH/values-rentals.yaml
+          helm upgrade --install payments $CHART_PATH -f $CHART_PATH/values-payments.yaml
+
+      # 7. Деплой Ingress
+      - name: Deploy Ingress
+        run: kubectl apply -f k8s/app-ingress.yaml
+
+      # 8. Ожидание готовности Gateway
       - name: Wait before services are ready
-        run: kubectl wait -n test -l app.kubernetes.io/name=gateway pod --for=condition=Ready --timeout 3m
+        run: kubectl wait -n default -l app=gateway pod --for=condition=Ready --timeout=3m
       
-      # TODO setup parameters in classroom/autograding.json
-      
+      # 9. Autograding
       - name: Autograding
         uses: education/autograding@v1
         continue-on-error: true

@@ -23,6 +23,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile_gateway
+    image: cr.yandex/crp77029oqabcuhcsuvp/gateway:latest
     container_name: gateway
     depends_on:
       cars:
@@ -49,6 +50,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile_cars
+    image: cr.yandex/crp77029oqabcuhcsuvp/cars:latest
     container_name: cars
     depends_on:
       postgres:
@@ -69,6 +71,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile_rentals
+    image: cr.yandex/crp77029oqabcuhcsuvp/rentals:latest
     container_name: rentals
     depends_on:
       postgres:
@@ -89,6 +92,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile_payments
+    image: cr.yandex/crp77029oqabcuhcsuvp/payments:latest
     container_name: payments
     depends_on:
       postgres:
