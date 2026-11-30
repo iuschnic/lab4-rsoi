@@ -21,16 +21,31 @@ public static class DependencyInjection
         {
             client.BaseAddress = GetBaseAddress(section, "Cars");
             client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
         });
         services.AddHttpClient<IPaymentsService, PaymentsHttpClient>(client =>
         {
             client.BaseAddress = GetBaseAddress(section, "Payments");
             client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
         });
         services.AddHttpClient<IRentalsService, RentalsHttpClient>(client =>
         {
             client.BaseAddress = GetBaseAddress(section, "Rentals");
             client.Timeout = TimeSpan.FromSeconds(30);
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
         });
 
         return services;
