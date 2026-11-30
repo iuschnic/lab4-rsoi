@@ -30,19 +30,25 @@ jobs:
         run: |
           docker compose build
           docker compose push
-
-      # Настройка kubeconfig для доступа к кластеру
-      - name: Set up Kubeconfig
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
       
       - name: Get IAM Token
         id: iam-token
         uses: yc-actions/yc-iam-token@v1
         with:
           yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
+      
+      # Восстанавливаем kubeconfig из секрета
+      - name: Set up Kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      # Перезаписываем credentials в kubeconfig на новый токен
+      - name: Update Kubeconfig with Token
+        run: |
+          # Эта команда заменит (или создаст) пользователя admin-user и пропишет ему свежий токен
+          kubectl config set-credentials yc-managed-k8s-cat4ku0qdf7lh0cl3u4s --token=${{ steps.iam-token.outputs.token }}
       
       # Установка Helm
       - name: Install Helm
