@@ -37,6 +37,19 @@ jobs:
           mkdir -p ~/.kube
           echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
+      
+      - name: Refresh IAM Token
+        run: |
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
+          export PATH=$PATH:$HOME/yandex-cloud/bin
+          
+          echo '${{ secrets.YC_SA_JSON_CREDENTIALS }}' > key.json
+          yc config profile create sa-profile --service-account-key key.json
+          yc config set profile sa-profile
+          
+          IAM_TOKEN=$(yc iam create-token)
+          
+          kubectl config set-credentials admin-user --token=$IAM_TOKEN
 
       # 4. Установка Helm
       - name: Install Helm
