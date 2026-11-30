@@ -96,9 +96,13 @@ jobs:
       - name: Install Newman
         run: npm install -g newman
 
-      # Ожидание готовности Gateway
+      # Ожидание готовности ВСЕХ сервисов
       - name: Wait before services are ready
-        run: kubectl wait -n default -l app=gateway pod --for=condition=Ready --timeout=3m
+        run: |
+          kubectl wait -n default -l app=cars pod --for=condition=Ready --timeout=3m
+          kubectl wait -n default -l app=rentals pod --for=condition=Ready --timeout=3m
+          kubectl wait -n default -l app=payments pod --for=condition=Ready --timeout=3m
+          kubectl wait -n default -l app=gateway pod --for=condition=Ready --timeout=3m
       
       # Автоматически подставляем IP Ingress в конфиг Postman
       - name: Update Postman Environment with Ingress IP
