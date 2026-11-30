@@ -128,6 +128,13 @@ jobs:
           
           cat v3/postman/environment.json
       
+      - name: Warm up services
+        run: |
+          kubectl exec deployment/gateway -- curl -f http://localhost:8080/manage/health
+          kubectl exec deployment/cars -- curl -f http://localhost:8080/manage/health
+          kubectl exec deployment/rentals -- curl -f http://localhost:8080/manage/health
+          kubectl exec deployment/payments -- curl -f http://localhost:8080/manage/health
+      
       # Autograding
       - name: Autograding
         uses: education/autograding@v1

@@ -20,17 +20,17 @@ public static class DependencyInjection
         services.AddHttpClient<ICarsService, CarsHttpClient>(client =>
         {
             client.BaseAddress = GetBaseAddress(section, "Cars");
-            client.Timeout = TimeSpan.FromSeconds(5);
+            client.Timeout = TimeSpan.FromSeconds(30);
         });
         services.AddHttpClient<IPaymentsService, PaymentsHttpClient>(client =>
         {
             client.BaseAddress = GetBaseAddress(section, "Payments");
-            client.Timeout = TimeSpan.FromSeconds(5);
+            client.Timeout = TimeSpan.FromSeconds(30);
         });
         services.AddHttpClient<IRentalsService, RentalsHttpClient>(client =>
         {
             client.BaseAddress = GetBaseAddress(section, "Rentals");
-            client.Timeout = TimeSpan.FromSeconds(5);
+            client.Timeout = TimeSpan.FromSeconds(30);
         });
 
         return services;
