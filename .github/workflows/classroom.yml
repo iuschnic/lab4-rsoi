@@ -71,6 +71,10 @@ jobs:
       # Деплой Ingress
       - name: Deploy Ingress
         run: kubectl apply -f k8s/app-ingress.yaml
+      
+      # Установка newman
+      - name: Install Newman
+        run: npm install -g newman
 
       # Ожидание готовности Gateway
       - name: Wait before services are ready
