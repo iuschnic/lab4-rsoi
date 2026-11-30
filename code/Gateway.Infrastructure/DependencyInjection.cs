@@ -18,20 +18,11 @@ public static class DependencyInjection
         var section = configuration.GetSection(ServicesSection);
 
         services.AddHttpClient<ICarsService, CarsHttpClient>(client =>
-        {
-            client.BaseAddress = GetBaseAddress(section, "Cars");
-            client.Timeout = TimeSpan.FromSeconds(5);
-        });
+            client.BaseAddress = GetBaseAddress(section, "Cars"));
         services.AddHttpClient<IPaymentsService, PaymentsHttpClient>(client =>
-        {
-            client.BaseAddress = GetBaseAddress(section, "Payments");
-            client.Timeout = TimeSpan.FromSeconds(5);
-        });
+            client.BaseAddress = GetBaseAddress(section, "Payments"));
         services.AddHttpClient<IRentalsService, RentalsHttpClient>(client =>
-        {
-            client.BaseAddress = GetBaseAddress(section, "Rentals");
-            client.Timeout = TimeSpan.FromSeconds(5);
-        });
+            client.BaseAddress = GetBaseAddress(section, "Rentals"));
 
         return services;
     }
