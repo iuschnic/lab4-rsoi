@@ -36,8 +36,16 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    try
+    {
+        await dbContext.Database.MigrateAsync();
+        Log.Information("Миграции применены успешно");
+    }
+    catch (Exception ex)
+    {
+        Log.Error(ex, "Ошибка при применении миграций");
+    }
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
@@ -53,9 +61,4 @@ app.UseSwaggerUI(options =>
 });
 app.MapControllers();
 app.MapGet("manage/health", () => Results.Ok("Healthy"));
-using (var scope = app.Services.CreateScope())
-{
-    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await dbContext.Database.MigrateAsync();
-}
 app.Run();
