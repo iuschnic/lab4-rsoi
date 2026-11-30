@@ -81,7 +81,7 @@ public abstract class HttpClientBase
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw Unavailable($"{ServiceName} service request timed out after 10 seconds");
+            throw Unavailable($"{ServiceName} service unavailable");
         }
         catch (HttpRequestException exception)
         {
