@@ -111,6 +111,13 @@ jobs:
           kubectl wait -n default -l app=payments pod --for=condition=Ready --timeout=3m
           kubectl wait -n default -l app=gateway pod --for=condition=Ready --timeout=3m
       
+      - name: Wait for all deployments to complete rollout
+        run: |
+          kubectl rollout status deployment/cars --timeout=180s
+          kubectl rollout status deployment/rentals --timeout=180s
+          kubectl rollout status deployment/payments --timeout=180s
+          kubectl rollout status deployment/gateway --timeout=180s
+      
       # Автоматически подставляем IP Ingress в конфиг Postman
       - name: Update Postman Environment with Ingress IP
         run: |
