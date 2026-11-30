@@ -12,7 +12,7 @@ public class PaymentsHttpClient : HttpClientBase, IPaymentsService
 
     public PaymentsHttpClient(HttpClient httpClient) : base(httpClient) { }
 
-    protected override string ServiceName => "Payments";
+    protected override string ServiceName => "Payment";
 
     public async Task<PaymentDto?> GetPaymentAsync(Guid paymentUid, CancellationToken cancellationToken = default)
     {
