@@ -18,48 +18,41 @@ jobs:
 
       - uses: docker/setup-buildx-action@v2
 
-      # 1. Аутентификация в Yandex Container Registry
+      # Аутентификация в Yandex Container Registry
       - name: Login to Yandex Container Registry
         uses: yc-actions/yc-cr-login@v1
         with:
           yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
 
-      # 2. Сборка и публикация образов
+      # Сборка и публикация образов
       - name: Build and Push Images
         timeout-minutes: 10
         run: |
           docker compose build
           docker compose push
 
-      # 3. Настройка kubeconfig для доступа к кластеру
+      # Настройка kubeconfig для доступа к кластеру
       - name: Set up Kubeconfig
         run: |
           mkdir -p ~/.kube
           echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
       
-      - name: Refresh IAM Token
-        run: |
-          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash
-          export PATH=$PATH:$HOME/yandex-cloud/bin
-          
-          echo '${{ secrets.YC_SA_JSON_CREDENTIALS }}' > key.json
-          yc config profile create sa-profile --service-account-key key.json
-          yc config set profile sa-profile
-          
-          IAM_TOKEN=$(yc iam create-token)
-          
-          kubectl config set-credentials admin-user --token=$IAM_TOKEN
-
-      # 4. Установка Helm
+      - name: Get IAM Token
+        id: iam-token
+        uses: yc-actions/yc-iam-token@v1
+        with:
+          yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
+      
+      # Установка Helm
       - name: Install Helm
         uses: azure/setup-helm@v4
 
-      # 5. Деплой PostgreSQL
+      # Деплой PostgreSQL
       - name: Deploy PostgreSQL
         run: kubectl apply -f k8s/postgres-deployment.yaml
 
-      # 6. Деплой сервисов через Helm
+      # Деплой сервисов через Helm
       - name: Deploy with Helm
         run: |
           CHART_PATH=./helm-charts/my-universal-chart
@@ -69,15 +62,15 @@ jobs:
           helm upgrade --install rentals $CHART_PATH -f $CHART_PATH/values-rentals.yaml
           helm upgrade --install payments $CHART_PATH -f $CHART_PATH/values-payments.yaml
 
-      # 7. Деплой Ingress
+      # Деплой Ingress
       - name: Deploy Ingress
         run: kubectl apply -f k8s/app-ingress.yaml
 
-      # 8. Ожидание готовности Gateway
+      # Ожидание готовности Gateway
       - name: Wait before services are ready
         run: kubectl wait -n default -l app=gateway pod --for=condition=Ready --timeout=3m
       
-      # 9. Autograding
+      # Autograding
       - name: Autograding
         uses: education/autograding@v1
         continue-on-error: true
