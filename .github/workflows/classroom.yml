@@ -54,9 +54,21 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@v4
 
-      # Деплой PostgreSQL
+      # Удаляем старую базу (чтобы очистить данные)
+      - name: Cleanup PostgreSQL
+        run: |
+          kubectl delete deployment postgres --ignore-not-found
+          kubectl delete service my-postgres-postgresql --ignore-not-found
+          sleep 10
+
+      # Деплой PostgreSQL заново
       - name: Deploy PostgreSQL
         run: kubectl apply -f k8s/postgres-deployment.yaml
+      
+      # Ждем, пока база запустится и накатит миграции/данные
+      - name: Wait for PostgreSQL
+        run: |
+          kubectl wait --for=condition=ready pod -l app=postgres --timeout=120s
 
       # Деплой сервисов через Helm
       - name: Deploy with Helm
