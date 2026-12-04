@@ -77,7 +77,7 @@ public abstract class HttpClientBase
         }
     }*/
 
-    private async Task<HttpResponseMessage> SendCoreAsync(
+    /*private async Task<HttpResponseMessage> SendCoreAsync(
     HttpRequestMessage request,
     CancellationToken cancellationToken)
     {
@@ -102,6 +102,41 @@ public abstract class HttpClientBase
         catch (BrokenCircuitException exception) // Если используете Polly
         {
             throw Unavailable($"{ServiceName} service is unavailable (circuit is open)", exception);
+        }
+    }*/
+
+    private async Task<HttpResponseMessage> SendCoreAsync(
+    HttpRequestMessage request,
+    CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await HttpClient.SendAsync(request, cancellationToken);
+        }
+        catch (BrokenCircuitException exception)
+        {
+            throw Unavailable(
+                $"{ServiceName} service is unavailable (circuit is open)",
+                exception);
+        }
+        catch (TimeoutRejectedException exception)
+        {
+            throw Unavailable(
+                $"{ServiceName} service request timed out",
+                exception);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw Unavailable(
+                $"{ServiceName} service is unreachable",
+                exception);
+        }
+        catch (OperationCanceledException exception)
+            when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Unavailable(
+                $"{ServiceName} service request timed out",
+                exception);
         }
     }
 
