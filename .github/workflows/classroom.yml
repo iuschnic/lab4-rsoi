@@ -30,6 +30,25 @@ jobs:
         run: |
           docker compose build --no-cache
           docker compose push
+          
+      - name: Build and Push Images
+        timeout-minutes: 10
+        run: |
+          docker compose build --no-cache
+          
+          TAG=${{ github.sha }}
+          
+          docker tag gateway cr.yandex/${{ secrets.YC_REGISTRY_ID }}/gateway:$TAG
+          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/gateway:$TAG
+          
+          docker tag cars cr.yandex/${{ secrets.YC_REGISTRY_ID }}/cars:$TAG
+          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/cars:$TAG
+          
+          docker tag rentals cr.yandex/${{ secrets.YC_REGISTRY_ID }}/rentals:$TAG
+          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/rentals:$TAG
+          
+          docker tag payments cr.yandex/${{ secrets.YC_REGISTRY_ID }}/payments:$TAG
+          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/payments:$TAG
       
       - name: Get IAM Token
         id: iam-token
@@ -79,14 +98,31 @@ jobs:
           kubectl exec deployment/postgres -- psql -U postgres -c "CREATE DATABASE payments;"
 
       # Деплой сервисов через Helm
+      #- name: Deploy with Helm
+      #  run: |
+      #    CHART_PATH=./helm-charts/my-universal-chart
+      #    
+      #    helm upgrade --install gateway $CHART_PATH -f $CHART_PATH/values-gateway.yaml
+      #    helm upgrade --install cars $CHART_PATH -f $CHART_PATH/values-cars.yaml
+      #    helm upgrade --install rentals $CHART_PATH -f $CHART_PATH/values-rentals.yaml
+      #    helm upgrade --install payments $CHART_PATH -f $CHART_PATH/values-payments.yaml
+      
       - name: Deploy with Helm
         run: |
           CHART_PATH=./helm-charts/my-universal-chart
+          IMAGE_TAG=${{ github.sha }}
           
-          helm upgrade --install gateway $CHART_PATH -f $CHART_PATH/values-gateway.yaml
-          helm upgrade --install cars $CHART_PATH -f $CHART_PATH/values-cars.yaml
-          helm upgrade --install rentals $CHART_PATH -f $CHART_PATH/values-rentals.yaml
-          helm upgrade --install payments $CHART_PATH -f $CHART_PATH/values-payments.yaml
+          helm upgrade --install gateway $CHART_PATH -f $CHART_PATH/values-gateway.yaml \
+            --set image.tag=$IMAGE_TAG
+          
+          helm upgrade --install cars $CHART_PATH -f $CHART_PATH/values-cars.yaml \
+            --set image.tag=$IMAGE_TAG
+          
+          helm upgrade --install rentals $CHART_PATH -f $CHART_PATH/values-rentals.yaml \
+            --set image.tag=$IMAGE_TAG
+          
+          helm upgrade --install payments $CHART_PATH -f $CHART_PATH/values-payments.yaml \
+            --set image.tag=$IMAGE_TAG
       
       - name: Force restart deployments
         run: |
