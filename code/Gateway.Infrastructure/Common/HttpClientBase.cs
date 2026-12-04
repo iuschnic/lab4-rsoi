@@ -49,29 +49,10 @@ public abstract class HttpClientBase
 
     protected static JsonContent ToJsonContent<T>(T body) => JsonContent.Create(body, options: JsonOptions);
 
-    /*private async Task<HttpResponseMessage> SendCoreAsync(
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await HttpClient.SendAsync(request, cancellationToken);
-        }
-        catch (HttpRequestException exception)
-        {
-            throw Unavailable($"{ServiceName} service is unreachable", exception);
-        }
-        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw Unavailable($"{ServiceName} service request timed out", exception);
-        }
-    }*/
-
     private async Task<HttpResponseMessage> SendCoreAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
-        // Создаем связанный токен с таймаутом 10 секунд
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
