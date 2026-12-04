@@ -25,30 +25,19 @@ jobs:
           yc-sa-json-credentials: ${{ secrets.YC_SA_JSON_CREDENTIALS }}
 
       # Сборка и публикация образов
+      #- name: Build and Push Images
+      #  timeout-minutes: 10
+      #  run: |
+      #    docker compose build --no-cache
+      #    docker compose push
+          
       - name: Build and Push Images
-        timeout-minutes: 10
+        env:
+          REGISTRY_ID: ${{ secrets.YC_REGISTRY_ID }}
+          TAG: ${{ github.sha }}
         run: |
-          docker compose build --no-cache
+          docker compose build
           docker compose push
-          
-      - name: Build and Push Images
-        timeout-minutes: 10
-        run: |
-          docker compose build --no-cache
-          
-          TAG=${{ github.sha }}
-          
-          docker tag gateway cr.yandex/${{ secrets.YC_REGISTRY_ID }}/gateway:$TAG
-          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/gateway:$TAG
-          
-          docker tag cars cr.yandex/${{ secrets.YC_REGISTRY_ID }}/cars:$TAG
-          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/cars:$TAG
-          
-          docker tag rentals cr.yandex/${{ secrets.YC_REGISTRY_ID }}/rentals:$TAG
-          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/rentals:$TAG
-          
-          docker tag payments cr.yandex/${{ secrets.YC_REGISTRY_ID }}/payments:$TAG
-          docker push cr.yandex/${{ secrets.YC_REGISTRY_ID }}/payments:$TAG
       
       - name: Get IAM Token
         id: iam-token
