@@ -62,7 +62,7 @@ public abstract class HttpClientBase
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw Unavailable($"{ServiceName} service unavailable");
+            throw Unavailable($"{ServiceName} Service unavailable");
         }
         catch (HttpRequestException exception)
         {
