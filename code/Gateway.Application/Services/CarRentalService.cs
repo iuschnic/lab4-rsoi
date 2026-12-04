@@ -1,23 +1,37 @@
 using Gateway.Application.Dtos;
+using Gateway.Application.Enums;
 using Gateway.Application.Exceptions;
 using Gateway.Application.InPorts;
 using Gateway.Application.Mappers;
+using Gateway.Application.Operations;
 using Gateway.Application.OutPorts;
 
 namespace Gateway.Application.Services;
 
-public class CarRentalService : ICarRentalService
+public class CarRentalService : ICarRentalService, IDeferredOperationService
 {
-    private readonly ICarsService _carsService;
-    private readonly IRentalsService _rentalsService;
-    private readonly IPaymentsService _paymentService;
+    private readonly ICarsReadService _carsReadService;
+    private readonly ICarsWriteService _carsWriteService;
+    private readonly IRentalsReadService _rentalsReadService;
+    private readonly IRentalsWriteService _rentalsWriteService;
+    private readonly IPaymentsReadService _paymentsReadService;
+    private readonly IPaymentsWriteService _paymentsWriteService;
+    private readonly IDeferredOperationScheduler _scheduler;
 
-    public CarRentalService(ICarsService carsService, IRentalsService rentalService,
-        IPaymentsService paymentsService)
+    public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
+
+    public CarRentalService(ICarsReadService carsReadService, ICarsWriteService carsWriteService, 
+        IRentalsReadService rentalsReadService, IRentalsWriteService rentalsWriteService,
+        IPaymentsReadService paymentsReadService, IPaymentsWriteService paymentsWriteService,
+        IDeferredOperationScheduler scheduler)
     {
-        _carsService = carsService;
-        _rentalsService = rentalService;
-        _paymentService = paymentsService;
+        _carsReadService = carsReadService;
+        _carsWriteService = carsWriteService;
+        _rentalsReadService = rentalsReadService;
+        _rentalsWriteService = rentalsWriteService;
+        _paymentsReadService = paymentsReadService;
+        _paymentsWriteService = paymentsWriteService;
+        _scheduler = scheduler;
     }
 
     public async Task<PagedResultDto<CarDto>> GetCarsAsync(
@@ -26,29 +40,64 @@ public class CarRentalService : ICarRentalService
         bool showAll,
         CancellationToken cancellationToken = default)
     {
-        return await _carsService.GetCarsAsync(page, size, showAll, cancellationToken);
+        try
+        {
+            return await _carsReadService.GetCarsAsync(page, size, showAll, cancellationToken);
+        }
+        catch (ServiceUnavailableException exception)
+        {
+            throw new CriticalServiceUnavailableException(exception);
+        }
     }
 
     public async Task<IReadOnlyList<RentalAggregate>> GetUserRentalsAsync(
         string username,
         CancellationToken cancellationToken = default)
     {
-        var rentals = await _rentalsService.GetRentalsAsync(username, cancellationToken);
+        IReadOnlyList<RentalDto> rentals;
+        try
+        {
+            rentals = await _rentalsReadService.GetRentalsAsync(username, cancellationToken);
+        }
+        catch (ServiceUnavailableException exception)
+        {
+            throw new CriticalServiceUnavailableException(exception);
+        }
+
         if (rentals.Count == 0)
-            return Array.Empty<RentalAggregate>();
+            return [];
 
-        var cars = await _carsService.GetCarsAsync(
-            rentals.Select(r => r.CarUid).Distinct().ToList(), cancellationToken);
-        var payments = await _paymentService.GetPaymentsAsync(
-            rentals.Select(r => r.PaymentUid).Distinct().ToList(), cancellationToken);
+        IReadOnlyList<CarDto>? cars;
+        try
+        {
+            cars = await _carsReadService.GetCarsAsync(
+                rentals.Select(r => r.CarUid).Distinct().ToList(),
+                cancellationToken);
+        }
+        catch (ServiceUnavailableException)
+        {
+            cars = null;
+        }
 
-        var carsByUid = cars.ToDictionary(c => c.CarUid);
-        var paymentsByUid = payments.ToDictionary(p => p.PaymentUid);
+        IReadOnlyList<PaymentDto>? payments;
+        try
+        {
+            payments = await _paymentsReadService.GetPaymentsAsync(
+                rentals.Select(r => r.PaymentUid).Distinct().ToList(),
+                cancellationToken);
+        }
+        catch (ServiceUnavailableException)
+        {
+            payments = null;
+        }
+
+        var carsByUid = cars?.ToDictionary(c => c.CarUid);
+        var paymentsByUid = payments?.ToDictionary(p => p.PaymentUid);
 
         return rentals
             .Select(r => r.ToAggregate(
-                GetCarOrThrow(carsByUid, r),
-                GetPaymentOrThrow(paymentsByUid, r)))
+                carsByUid is null ? null : GetCarOrThrow(carsByUid, r),
+                paymentsByUid is null ? null : GetPaymentOrThrow(paymentsByUid, r)))
             .ToList();
     }
 
@@ -57,13 +106,38 @@ public class CarRentalService : ICarRentalService
         string username,
         CancellationToken cancellationToken = default)
     {
-        var rental = await _rentalsService.GetRentalAsync(rentalUid, username, cancellationToken)
-            ?? throw new AppNotFoundException($"Rental with uid {rentalUid} was not found");
-        var car = await _carsService.GetCarAsync(rental.CarUid, cancellationToken)
-            ?? throw new AppInconsistentDataException($"Car {rental.CarUid} referenced by rental {rentalUid} was not found");
-        var payment = await _paymentService.GetPaymentAsync(rental.PaymentUid, cancellationToken)
-            ?? throw new AppInconsistentDataException($"Payment {rental.PaymentUid} referenced by rental {rentalUid} was not found");
+        RentalDto rental;
+        try
+        {
+            rental = await _rentalsReadService.GetRentalAsync(rentalUid, username, cancellationToken)
+                ?? throw new AppNotFoundException($"Rental with uid {rentalUid} was not found");
+        }
+        catch (ServiceUnavailableException exception)
+        {
+            throw new CriticalServiceUnavailableException(exception);
+        }
 
+        CarDto? car;
+        try
+        {
+            car = await _carsReadService.GetCarAsync(rental.CarUid, cancellationToken)
+                ?? throw new AppInconsistentDataException($"Car {rental.CarUid} referenced by rental {rentalUid} was not found");
+        }
+        catch (ServiceUnavailableException)
+        {
+            car = null;
+        }
+
+        PaymentDto? payment;
+        try
+        {
+            payment = await _paymentsReadService.GetPaymentAsync(rental.PaymentUid, cancellationToken)
+            ?? throw new AppInconsistentDataException($"Payment {rental.PaymentUid} referenced by rental {rentalUid} was not found");
+        }
+        catch (ServiceUnavailableException)
+        {
+            payment = null;
+        }
         return rental.ToAggregate(car, payment);
     }
 
@@ -78,15 +152,15 @@ public class CarRentalService : ICarRentalService
         if (days <= 0)
             throw new AppValidationException("dateTo", "DateTo should be after dateFrom");
 
-        var car = await _carsService.GetCarAsync(carUid, cancellationToken)
+        var car = await _carsReadService.GetCarAsync(carUid, cancellationToken)
             ?? throw new AppNotFoundException($"Car with uid {carUid} was not found");
 
-        await _carsService.ReserveCarAsync(carUid, cancellationToken);
+        await _carsWriteService.ReserveCarAsync(carUid, cancellationToken);
 
         PaymentDto payment;
         try
         {
-            payment = await _paymentService.CreatePaymentAsync(days * car.Price, cancellationToken);
+            payment = await _paymentsWriteService.CreatePaymentAsync(days * car.Price, cancellationToken);
         }
         catch
         {
@@ -97,7 +171,7 @@ public class CarRentalService : ICarRentalService
         RentalDto rental;
         try
         {
-            rental = await _rentalsService.CreateRentalAsync(
+            rental = await _rentalsWriteService.CreateRentalAsync(
                 new CreateRentalCommand
                 {
                     Username = username,
@@ -123,10 +197,11 @@ public class CarRentalService : ICarRentalService
         string username,
         CancellationToken cancellationToken = default)
     {
-        var rental = await _rentalsService.CancelRentalAsync(rentalUid, username, cancellationToken);
+        var remaining = await CancelRentalUntilBlockedAsync(new CancelOpGetRental(rentalUid, username), 
+            cancellationToken);
 
-        await _carsService.ReleaseCarAsync(rental.CarUid, cancellationToken);
-        await _paymentService.CancelPaymentAsync(rental.PaymentUid, cancellationToken);
+        if (remaining is not null)
+            await _scheduler.ScheduleAsync(remaining, DateTimeOffset.UtcNow + RetryDelay, cancellationToken);
     }
 
     public async Task FinishRentalAsync(
@@ -134,9 +209,179 @@ public class CarRentalService : ICarRentalService
         string username,
         CancellationToken cancellationToken = default)
     {
-        var rental = await _rentalsService.FinishRentalAsync(rentalUid, username, cancellationToken);
+        var remaining = await FinishRentalUntilBlockedAsync(new FinishOpGetRental(rentalUid, username),
+            cancellationToken);
 
-        await _carsService.ReleaseCarAsync(rental.CarUid, cancellationToken);
+        if (remaining is not null)
+            await _scheduler.ScheduleAsync(remaining, DateTimeOffset.UtcNow + RetryDelay, cancellationToken);
+    }
+
+    public async Task<DeferredOperation?> ProcessAsync(
+        DeferredOperation operation,
+        CancellationToken cancellationToken = default)
+    {
+        return operation switch
+        {
+            CancelRentalDeferredOperation cancel =>
+                await CancelRentalUntilBlockedAsync(cancel, cancellationToken),
+            FinishRentalDeferredOperation finish =>
+                await FinishRentalUntilBlockedAsync(finish, cancellationToken),
+            _ => throw new NotSupportedException($"Unsupported operation: {operation.GetType().Name}")
+        };
+    }
+
+    private async Task<CancelRentalDeferredOperation?> CancelRentalUntilBlockedAsync(
+        CancelRentalDeferredOperation operation,
+        CancellationToken cancellationToken)
+    {
+        CancelRentalDeferredOperation? current = operation;
+
+        while (current is not null)
+        {
+            try
+            {
+                current = await CancelRentalExecuteStepAsync(current, cancellationToken);
+            }
+            catch (ServiceUnavailableException)
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<FinishRentalDeferredOperation?> FinishRentalUntilBlockedAsync(
+        FinishRentalDeferredOperation operation,
+        CancellationToken cancellationToken)
+    {
+        FinishRentalDeferredOperation? current = operation;
+
+        while (current is not null)
+        {
+            try
+            {
+                current = await FinishRentalExecuteStepAsync(current, cancellationToken);
+            }
+            catch (ServiceUnavailableException)
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<CancelRentalDeferredOperation?> CancelRentalExecuteStepAsync(
+        CancelRentalDeferredOperation operation,
+        CancellationToken cancellationToken)
+    {
+        switch (operation)
+        {
+            case CancelOpGetRental get:
+            {
+                var rental = await _rentalsReadService.GetRentalAsync(
+                    get.RentalUid,
+                    get.Username,
+                    cancellationToken)
+                    ?? throw new AppNotFoundException(
+                        $"Rental {get.RentalUid} was not found");
+
+                if (rental.Status != RentalStatusDto.InProgress)
+                    throw new AppConflictException($"Rental {get.RentalUid} is not in progress and cannot be canceled");
+
+                return new CancelOpReleaseCar(
+                    rental.RentalUid,
+                    get.Username,
+                    rental.CarUid,
+                    rental.PaymentUid);
+            }
+
+            case CancelOpReleaseCar release:
+            {
+                await _carsWriteService.ReleaseCarAsync(
+                    release.CarUid, cancellationToken);
+
+                return new CancelOpCancelRental(
+                    release.RentalUid,
+                    release.Username,
+                    release.PaymentUid);
+            }
+
+            case CancelOpCancelRental cancel:
+            {
+                // TODO CancelRental не должен возвращать модель
+                await _rentalsWriteService.CancelRentalAsync(
+                    cancel.RentalUid,
+                    cancel.Username,
+                    cancellationToken);
+
+                return new CancelOpCancelPayment(cancel.PaymentUid);
+            }
+
+            case CancelOpCancelPayment payment:
+            {
+                await _paymentsWriteService.CancelPaymentAsync(
+                    payment.PaymentUid, cancellationToken);
+
+                return null;
+            }
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported operation: {operation.GetType().Name}");
+        }
+    }
+
+    private async Task<FinishRentalDeferredOperation?> FinishRentalExecuteStepAsync(
+        FinishRentalDeferredOperation operation,
+        CancellationToken cancellationToken)
+    {
+        switch (operation)
+        {
+            case FinishOpGetRental get:
+            {
+                var rental = await _rentalsReadService.GetRentalAsync(
+                    get.RentalUid,
+                    get.Username,
+                    cancellationToken)
+                    ?? throw new AppNotFoundException(
+                        $"Rental {get.RentalUid} was not found");
+
+                if (rental.Status != RentalStatusDto.InProgress)
+                    throw new AppConflictException($"Rental {get.RentalUid} is not in progress and cannot be canceled");
+
+                return new FinishOpFinishRental(
+                    rental.RentalUid,
+                    get.Username,
+                    rental.CarUid);
+            }
+
+            case FinishOpFinishRental finish:
+            {
+                // TODO FinishRental не должен возвращать модель
+                await _rentalsWriteService.FinishRentalAsync(
+                    finish.RentalUid,
+                    finish.Username,
+                    cancellationToken);
+
+                return new FinishOpReleaseCar(
+                    finish.CarUid);
+            }
+
+            case FinishOpReleaseCar release:
+            {
+                await _carsWriteService.ReleaseCarAsync(
+                    release.CarUid,
+                    cancellationToken);
+
+                return null;
+            }
+
+            default:
+                throw new NotSupportedException(
+                    $"Unsupported operation: {operation.GetType().Name}");
+        }
     }
 
     private static CarDto GetCarOrThrow(IReadOnlyDictionary<Guid, CarDto> carsByUid, RentalDto rental)
@@ -161,7 +406,7 @@ public class CarRentalService : ICarRentalService
     {
         try
         {
-            await _carsService.ReleaseCarAsync(carUid, cancellationToken);
+            await _carsWriteService.ReleaseCarAsync(carUid, cancellationToken);
         }
         catch (AppException)
         {
@@ -173,7 +418,7 @@ public class CarRentalService : ICarRentalService
     {
         try
         {
-            await _paymentService.CancelPaymentAsync(paymentUid, cancellationToken);
+            await _paymentsWriteService.CancelPaymentAsync(paymentUid, cancellationToken);
         }
         catch (AppException)
         {

@@ -1,8 +1,10 @@
+using Gateway.Application.Exceptions;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Gateway.Application.Exceptions;
 
 namespace Gateway.Infrastructure.Common;
 
@@ -49,10 +51,37 @@ public abstract class HttpClientBase
 
     protected static JsonContent ToJsonContent<T>(T body) => JsonContent.Create(body, options: JsonOptions);
 
-    private async Task<HttpResponseMessage> SendCoreAsync(
+    /*private async Task<HttpResponseMessage> SendCoreAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
+        try
+        {
+            return await HttpClient.SendAsync(request, cancellationToken);
+        }
+        catch (BrokenCircuitException exception)
+        {
+            throw Unavailable($"{ServiceName} service is unavailable (circuit is open)", exception);
+        }
+        catch (TimeoutRejectedException exception)
+        {
+            throw Unavailable($"{ServiceName} service request timed out", exception);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw Unavailable($"{ServiceName} service is unreachable", exception);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw Unavailable($"{ServiceName} service request timed out", exception);
+        }
+    }*/
+
+    private async Task<HttpResponseMessage> SendCoreAsync(
+    HttpRequestMessage request,
+    CancellationToken cancellationToken)
+    {
+        // Создаем связанный токен с таймаутом 10 секунд
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
 
@@ -62,11 +91,17 @@ public abstract class HttpClientBase
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
+            // Это наш таймаут, а не отмена клиентом
             throw Unavailable($"{ServiceName} Service unavailable");
         }
         catch (HttpRequestException exception)
         {
+            // Это ошибка соединения (сервис выключен)
             throw Unavailable($"{ServiceName} service is unreachable", exception);
+        }
+        catch (BrokenCircuitException exception) // Если используете Polly
+        {
+            throw Unavailable($"{ServiceName} service is unavailable (circuit is open)", exception);
         }
     }
 
